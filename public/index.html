@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TO-BE process prototype</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main style="max-width:980px;margin:auto">
+  <h1>Restaurant order &amp; complaint process: TO-BE prototype</h1>
+  <p class="muted">A working walk-through of the TO-BE BPMN diagram. The complaint step uses the DMN decision table (hit policy FIRST). Open the customer and staff screens side by side; every screen updates live.</p>
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">
+    <a class="card" href="/kiosk" style="text-decoration:none;color:inherit"><h3>🖥️ Kiosk</h3><div class="muted">Customer pool. Vertical 9:16 screen with live prices.</div></a>
+    <a class="card" href="/remote" style="text-decoration:none;color:inherit"><h3>📱 Remote order</h3><div class="muted">The same offer, bought remotely (phone, web).</div></a>
+    <a class="card" href="/staff" style="text-decoration:none;color:inherit"><h3>👩‍🍳 Staff</h3><div class="muted">Kitchen, Service, System (scanner) and Manager lanes.</div></a>
+    <a class="card" href="/admin" style="text-decoration:none;color:inherit"><h3>🏷️ Prices &amp; stock</h3><div class="muted">Change prices in real time, see raw material stock.</div></a>
+    <a class="card" href="/diagram" style="text-decoration:none;color:inherit"><h3>🗺️ Diagram</h3><div class="muted">The BPMN diagram with the path of an order highlighted.</div></a>
+  </div>
+
+  <div class="card">
+    <h2>Demo 1: happy path</h2>
+    <ol>
+      <li><b>Kiosk</b>: add a Classic burger and a Cola, press <i>Go to cart</i>. The system checks and reserves the stock, then asks for payment. Press <i>Pay</i>.</li>
+      <li><b>Staff → Kitchen</b>: press <i>Output OK</i> (Checks the output).</li>
+      <li><b>Staff → Service / Scanner</b>: press <i>Scan: OK</i>. The order appears as ready on the pick-up board. Press <i>Hand over</i>; stock is written off.</li>
+      <li><b>Kiosk</b>: press <i>Everything is OK</i>. The order ends in <i>Order accepted</i>.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <h2>Demo 2: exceptions</h2>
+    <ul>
+      <li><b>Not enough stock</b>: order 5 Classic burgers (only 4 beef patties in stock). The kiosk shows the shortage and lets the customer modify the order.</li>
+      <li><b>Kitchen output not OK</b> or <b>scanner finds an error</b> (in Kitchen or in Service): the order loops back to be corrected.</li>
+      <li><b>Complaint</b>: after hand-over, press <i>Something is wrong</i> on the kiosk. The DMN table decides who handles it:
+        <ul>
+          <li>Missing item, Low, No, No → Service, <i>Item completion</i> (employee path, part of the order fixed).</li>
+          <li>Incorrect item, Medium, No, No → Service, <i>Order replacement</i> (employee path, whole order remade).</li>
+          <li>Safety issue = Yes → Manager (escalated, UC-03). Manager accepts (remake or coupon) or rejects.</li>
+        </ul>
+      </li>
+    </ul>
+    <button class="secondary" id="reset">Reset demo data</button>
+  </div>
+</main>
+<script src="/common.js"></script>
+<script>
+  nav('/');
+  document.getElementById('reset').onclick = async () => { await api('POST', '/api/reset'); toast('Demo data reset'); };
+</script>
+</body>
+</html>

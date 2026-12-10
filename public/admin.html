@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prices &amp; stock</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main style="max-width:1000px;margin:auto">
+  <div class="card"><h2>Prices</h2>
+    <p class="muted">Change a price and press Save: every open kiosk and remote screen shows the new price immediately (REQ-NF-03). Orders keep the price they were paid at.</p>
+    <div id="prices"></div></div>
+  <div class="card"><h2>Inventory records</h2>
+    <p class="muted">Available = stock − reserved. Stock is reserved when the customer goes to the cart and written off when the order is handed over.</p>
+    <div id="stock"></div></div>
+  <div class="card"><h2>Process log</h2><div id="log"></div></div>
+</main>
+<script src="/common.js"></script>
+<script>
+nav('/admin');
+let S;
+async function savePrice(id) { await api('PUT', `/api/products/${id}/price`, { price: document.getElementById(`p-${id}`).value }); toast('Price updated'); }
+async function saveStock(id) { await api('PUT', `/api/inventory/${id}`, { stock: document.getElementById(`s-${id}`).value }); toast('Stock updated'); }
+function render() {
+  const focused = document.activeElement?.id;
+  document.getElementById('prices').innerHTML = `<table><tr><th></th><th>Product</th><th>Station</th><th>Price (€)</th><th></th></tr>${S.products.map((p) =>
+    `<tr><td>${p.emoji}</td><td>${esc(p.name)}</td><td>${p.station}</td><td><input id="p-${p.id}" type="number" step="0.1" min="0.1" value="${p.price}" style="width:90px"></td><td><button onclick="savePrice('${p.id}')">Save</button></td></tr>`).join('')}</table>`;
+  document.getElementById('stock').innerHTML = `<table><tr><th>Material</th><th>Stock</th><th>Reserved</th><th>Available</th><th></th></tr>${S.inventory.map((m) =>
+    `<tr><td>${esc(m.name)}</td><td><input id="s-${m.id}" type="number" min="0" value="${m.stock}" style="width:80px"> ${m.unit}</td><td>${m.reserved}</td><td><b style="color:${m.available < 3 ? 'var(--bad)' : 'inherit'}">${m.available}</b></td><td><button class="secondary" onclick="saveStock('${m.id}')">Save</button></td></tr>`).join('')}</table>`;
+  document.getElementById('log').innerHTML = S.log.length ? `<table><tr><th>Time</th><th>Case</th><th>Lane</th><th>Step</th><th>Note</th></tr>${S.log.map((l) =>
+    `<tr><td>${time(l.at)}</td><td>${l.ref}</td><td>${l.lane}</td><td>${esc(l.name)}</td><td class="muted">${esc(l.note)}</td></tr>`).join('')}</table>` : '<div class="muted">Nothing yet.</div>';
+  if (focused) document.getElementById(focused)?.focus();
+}
+async function load() { S = await api('GET', '/api/state'); render(); }
+load(); live(load);
+</script>
+</body>
+</html>

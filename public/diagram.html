@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TO-BE diagram</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="https://unpkg.com/bpmn-js@17.11.1/dist/assets/bpmn-js.css">
+<style>
+  #canvas { height: 62vh; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+  .visited:not(.djs-connection) .djs-visual > :nth-child(1) { fill: #d3f9d8 !important; stroke: #2b8a3e !important; }
+  .current:not(.djs-connection) .djs-visual > :nth-child(1) { fill: #ffec99 !important; stroke: #e67700 !important; stroke-width: 3px !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row" style="margin-bottom:10px">
+    <label>Show the path of</label>
+    <select id="pick"></select>
+    <span class="muted">Green = steps already done, yellow = latest step. Updates live.</span>
+  </div>
+  <div id="canvas"></div>
+  <div id="fallback" class="notice info" style="display:none">The diagram viewer (bpmn-js) is loaded from unpkg.com and needs internet access. The step list below works offline.</div>
+  <div class="card" style="margin-top:12px"><h3>Steps</h3><div id="steps"></div></div>
+</main>
+<script src="/common.js"></script>
+<script src="https://unpkg.com/bpmn-js@17.11.1/dist/bpmn-navigated-viewer.production.min.js"></script>
+<script>
+nav('/diagram');
+let viewer = null, marked = [];
+const pick = document.getElementById('pick');
+const wanted = new URLSearchParams(location.search).get('order');
+
+async function init() {
+  if (window.BpmnJS) {
+    viewer = new BpmnJS({ container: '#canvas' });
+    const xml = await (await fetch('/process/to-be-process.bpmn')).text();
+    await viewer.importXML(xml);
+    viewer.get('canvas').zoom('fit-viewport');
+  } else {
+    document.getElementById('canvas').style.display = 'none';
+    document.getElementById('fallback').style.display = 'block';
+  }
+  await load();
+  live(load);
+  pick.onchange = show;
+}
+
+let S;
+async function load() {
+  S = await api('GET', '/api/state');
+  const current = pick.value || (wanted ? `o${wanted}` : '');
+  pick.innerHTML = S.orders.map((o) => `<option value="o${o.id}">Order #${o.id} (${o.status})</option>`).join('')
+    + S.complaints.map((c) => `<option value="c${c.id}">Complaint #${c.id} (${c.status})</option>`).join('');
+  if (current && [...pick.options].some((x) => x.value === current)) pick.value = current;
+  show();
+}
+
+function show() {
+  const v = pick.value;
+  let trace = [];
+  if (v.startsWith('o')) trace = S.orders.find((o) => `o${o.id}` === v)?.trace || [];
+  if (v.startsWith('c')) trace = S.complaints.find((c) => `c${c.id}` === v)?.trace || [];
+  document.getElementById('steps').innerHTML = trace.length ? traceHtml(trace) : '<div class="muted">Create an order on the kiosk first.</div>';
+  if (!viewer) return;
+  const canvas = viewer.get('canvas');
+  const reg = viewer.get('elementRegistry');
+  marked.forEach(([id, cls]) => canvas.removeMarker(id, cls));
+  marked = [];
+  trace.forEach((t, i) => {
+    if (!reg.get(t.elementId)) return;
+    const cls = i === trace.length - 1 ? 'current' : 'visited';
+    canvas.addMarker(t.elementId, cls); marked.push([t.elementId, cls]);
+  });
+}
+init();
+</script>
+</body>
+</html>

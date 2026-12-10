@@ -1,0 +1,14 @@
+{
+  "name": "omo1-to-be-prototype",
+  "version": "1.0.0",
+  "description": "Node.js prototype of the TO-BE restaurant order and complaint process (BPMN + DMN)",
+  "main": "src/server.js",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test",
+    "demo": "node scripts/demo.js"
+  },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED"
+}

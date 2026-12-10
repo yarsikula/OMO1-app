@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="definitions_0kxvvjp" name="definitions" namespace="http://camunda.org/schema/1.0/dmn" exporter="dmn-js (https://demo.bpmn.io/dmn)" exporterVersion="18.0.2">
+  <decision id="decision_0y40tc6" name="">
+    <decisionTable id="decisionTable_1fd6ha1" hitPolicy="FIRST">
+      <input id="input1" label="Complaint type">
+        <inputExpression id="inputExpression1" typeRef="string">
+          <text></text>
+        </inputExpression>
+      </input>
+      <input id="InputClause_047cepo" label="Severity">
+        <inputExpression id="LiteralExpression_15xx26d" typeRef="string">
+          <text></text>
+        </inputExpression>
+      </input>
+      <input id="InputClause_0g0fzjl" label="Recurring issue">
+        <inputExpression id="LiteralExpression_1wt9krx" typeRef="string">
+          <text></text>
+        </inputExpression>
+      </input>
+      <input id="InputClause_121r0tj" label="Safety issue">
+        <inputExpression id="LiteralExpression_196vw84" typeRef="string">
+          <text></text>
+        </inputExpression>
+      </input>
+      <output id="output1" label="Resolution method" name="" typeRef="string" />
+      <output id="OutputClause_1mnxl1t" label="Responsibility" typeRef="string" />
+      <rule id="DecisionRule_1g86f66">
+        <inputEntry id="UnaryTests_189xoni">
+          <text>Any</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_0gtwvwa">
+          <text>Any</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_1uehq8q">
+          <text>Any</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_13u6gst">
+          <text>Yes</text>
+        </inputEntry>
+        <outputEntry id="LiteralExpression_0ymq2nx">
+          <text>Stop service and resolve the issue</text>
+        </outputEntry>
+        <outputEntry id="LiteralExpression_14beeea">
+          <text>Manager</text>
+        </outputEntry>
+      </rule>
+      <rule id="DecisionRule_15xtkgm">
+        <inputEntry id="UnaryTests_08nq19o">
+          <text>Any</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_1weqx51">
+          <text>High</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_05by9cw">
+          <text>Yes</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_1shafr0">
+          <text>No</text>
+        </inputEntry>
+        <outputEntry id="LiteralExpression_0ddjlcy">
+          <text>Individual assessment</text>
+        </outputEntry>
+        <outputEntry id="LiteralExpression_1fdj8sy">
+          <text>Manager</text>
+        </outputEntry>
+      </rule>
+      <rule id="DecisionRule_007lh8z">
+        <inputEntry id="UnaryTests_1jhac2a">
+          <text>Missing item</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_1cqjxez">
+          <text>Low</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_0yrbhju">
+          <text>No</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_0i55bxp">
+          <text>No</text>
+        </inputEntry>
+        <outputEntry id="LiteralExpression_0mur3k1">
+          <text>Item completion</text>
+        </outputEntry>
+        <outputEntry id="LiteralExpression_0xdydrz">
+          <text>Service</text>
+        </outputEntry>
+      </rule>
+      <rule id="DecisionRule_0b5i6x3">
+        <inputEntry id="UnaryTests_073y96x">
+          <text>Incorrect item</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_1ok450q">
+          <text>Medium</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_0apwu4o">
+          <text>No</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_0j4obzo">
+          <text>No</text>
+        </inputEntry>
+        <outputEntry id="LiteralExpression_1gua225">
+          <text>Order replacement</text>
+        </outputEntry>
+        <outputEntry id="LiteralExpression_0da36kj">
+          <text>Service</text>
+        </outputEntry>
+      </rule>
+      <rule id="DecisionRule_1vmeq7j">
+        <inputEntry id="UnaryTests_18b737f">
+          <text>Cold food</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_179z53d">
+          <text>Medium</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_02d0c78">
+          <text>No</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_0dwm78g">
+          <text>No</text>
+        </inputEntry>
+        <outputEntry id="LiteralExpression_10csmod">
+          <text>Prepare a new item</text>
+        </outputEntry>
+        <outputEntry id="LiteralExpression_0j6d6gb">
+          <text>Kitchen</text>
+        </outputEntry>
+      </rule>
+      <rule id="DecisionRule_1hi7mgs">
+        <inputEntry id="UnaryTests_15pjj3r">
+          <text>Other complaint</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_1sy57lu">
+          <text>Medium</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_1p49vtm">
+          <text>No</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_0vaau68">
+          <text>No</text>
+        </inputEntry>
+        <outputEntry id="LiteralExpression_0wi52yr">
+          <text>Correction according to SOP</text>
+        </outputEntry>
+        <outputEntry id="LiteralExpression_1w06zef">
+          <text>Shift supervisor</text>
+        </outputEntry>
+      </rule>
+      <rule id="DecisionRule_1i38c25">
+        <inputEntry id="UnaryTests_157c44s">
+          <text>Other complaint</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_0r3f9vx">
+          <text>High</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_0a3fgz7">
+          <text>No</text>
+        </inputEntry>
+        <inputEntry id="UnaryTests_04331r9">
+          <text>No</text>
+        </inputEntry>
+        <outputEntry id="LiteralExpression_1apgo3l">
+          <text>Individual assessment</text>
+        </outputEntry>
+        <outputEntry id="LiteralExpression_0p1uka3">
+          <text>Manager</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>
