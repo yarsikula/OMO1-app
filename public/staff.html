@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff screens</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; align-items: start; }
+  .lanecol > h2 { display: flex; justify-content: space-between; align-items: center; }
+  .board { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: center; }
+  .board .nums { font-size: 26px; font-weight: 800; line-height: 1.5; min-height: 40px; }
+  .dmn td, .dmn th { font-size: 12px; padding: 3px 5px; }
+  .dmn tr.hit td { background: #fff3bf; font-weight: 600; }
+  .lanes .card { overflow-x: auto; }
+  .empty { color: var(--muted); font-size: 13px; font-style: italic; }
+  .count { background: var(--brand); color: #fff; border-radius: 99px; padding: 0 8px; font-size: 13px; }
+  ul.sop { margin: 6px 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="lanes">
+    <section class="lanecol"><h2>👩‍🍳 Kitchen <span class="count" id="c-kitchen"></span></h2><div id="kitchen"></div></section>
+    <section class="lanecol"><h2>🤖 System: scanner <span class="count" id="c-scan"></span></h2><div id="scan"></div></section>
+    <section class="lanecol"><h2>🧑‍💼 Service: hand-over &amp; complaints <span class="count" id="c-service"></span></h2><div id="service"></div></section>
+    <section class="lanecol"><h2>👔 Manager <span class="count" id="c-manager"></span></h2><div id="manager"></div></section>
+  </div>
+
+  <div class="card"><h2>📺 Pick-up board</h2>
+    <div class="board"><div><div class="muted">Being prepared</div><div class="nums" id="b-prep"></div></div><div><div class="muted">Ready for pick-up</div><div class="nums" id="b-ready" style="color:var(--ok)"></div></div></div>
+  </div>
+
+  <div class="lanes">
+    <div class="card"><h2>All orders</h2><div id="orders"></div></div>
+    <div class="card"><h2>All complaints</h2><div id="complaints"></div></div>
+    <div class="card"><h2>DMN decision table <span class="muted">(hit policy <span id="hp"></span>)</span></h2><div id="dmn"></div></div>
+  </div>
+</main>
+<script src="/common.js"></script>
+<script>
+nav('/staff');
+let S = null, DMN = null;
+const lines = (o, station) => o.items.filter((l) => !station || l.station === station).map((l) => `${l.qty}× ${esc(l.name)}`).join(', ') || '<span class="muted">nothing</span>';
+const sop = (arr) => `<ul class="sop">${arr.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+const empty = (t) => `<div class="empty">${t}</div>`;
+
+async function act(method, url, body) { await api(method, url, body); }
+
+function kitchenCard(o) {
+  return `<div class="card"><b>Order #${o.id}</b> ${pill(o.status)}
+    <div style="margin:6px 0">${lines(o, 'kitchen')}</div>
+    ${o.kitchen.corrections ? `<div class="notice info">Corrected ${o.kitchen.corrections}× so far</div>` : ''}
+    <div class="muted">Checks the output using <b>SOP: Completeness check</b></div>${sop(S.sop.completenessCheck)}
+    <div class="row"><button class="ok" onclick="act('POST','/api/orders/${o.id}/kitchen-check',{ok:true})">Output OK</button>
+    <button class="warn" onclick="act('POST','/api/orders/${o.id}/kitchen-check',{ok:false,note:'Output corrected / completed'})">Not OK → correct it</button></div></div>`;
+}
+
+function scanCard(o) {
+  return `<div class="card"><b>Order #${o.id}</b> ${pill(o.status)}<div style="margin:6px 0">${lines(o)}</div>
+    <div class="muted">Simulate what the scanner finds:</div>
+    <div class="row" style="margin-top:6px"><button class="ok" onclick="act('POST','/api/orders/${o.id}/scan',{result:'ok'})">Scan: OK</button>
+    <button class="warn" onclick="act('POST','/api/orders/${o.id}/scan',{result:'kitchen'})">Error in Kitchen</button>
+    <button class="warn" onclick="act('POST','/api/orders/${o.id}/scan',{result:'service'})">Error in Service</button></div></div>`;
+}
+
+function handoverCard(o) {
+  return `<div class="card"><b>Order #${o.id}</b> ${pill(o.status)} <span class="muted">${o.channel}</span><div style="margin:6px 0">${lines(o)}</div>
+    <button class="ok" onclick="act('POST','/api/orders/${o.id}/hand-over')">Hand over the order</button></div>`;
+}
+
+function dmnResult(c) {
+  const d = c.decision;
+  return `<div class="notice info">DMN: ${d.matched ? `rule ${d.rule.number}` : 'no rule matched'} → <b>${esc(d.resolutionMethod)}</b>, responsibility <b>${esc(d.responsibility)}</b></div>
+    <div class="muted">${esc(c.facts.type)} · severity ${esc(c.facts.severity)} · recurring ${esc(c.facts.recurring)} · safety ${esc(c.facts.safety)}${c.description ? ` · “${esc(c.description)}”` : ''}</div>`;
+}
+
+function employeeCard(c) {
+  const whole = c.decision.resolutionMethod === 'Order replacement';
+  return `<div class="card"><b>Complaint #${c.id}</b> ${pill(c.status)} <span class="muted">order #${c.orderId}, ${esc(c.customerName)}</span>
+    ${dmnResult(c)}<div style="margin:8px 0"><b>Does the entire order need to be remade?</b> <span class="muted">(suggested: ${whole ? 'Yes' : 'No'})</span></div>
+    <div class="row"><button class="${whole ? 'ok' : 'secondary'}" onclick="act('POST','/api/complaints/${c.id}/employee',{wholeOrder:true})">Yes, remake whole order</button>
+    <button class="${whole ? 'secondary' : 'ok'}" onclick="act('POST','/api/complaints/${c.id}/employee',{wholeOrder:false})">No, fix only that part</button></div></div>`;
+}
+
+function managerCard(c) {
+  return `<div class="card"><b>Complaint #${c.id}</b> ${pill(c.status)} <span class="muted">order #${c.orderId}, ${esc(c.customerName)}</span>
+    ${dmnResult(c)}<div class="muted" style="margin-top:6px">Evaluate using <b>SOP: Complaint handling</b></div>${sop(S.sop.complaintHandling)}
+    <input id="note-${c.id}" placeholder="Note (optional)" style="width:100%;margin-bottom:6px">
+    <div class="row"><button class="ok" onclick="mgr(${c.id},'remake')">Accept: remake</button>
+    <button class="ok" onclick="mgr(${c.id},'coupon')">Accept: give coupon</button>
+    <button class="bad" onclick="mgr(${c.id},'reject')">Reject</button></div></div>`;
+}
+function mgr(id, decision) { act('POST', `/api/complaints/${id}/manager`, { decision, note: document.getElementById(`note-${id}`).value }); }
+
+function fill(id, arr, fn, none) {
+  document.getElementById(id).innerHTML = arr.length ? arr.map(fn).join('') : empty(none);
+}
+
+function render() {
+  const o = S.orders;
+  const kitchen = o.filter((x) => x.stage === 'kitchen' && x.kitchen?.state === 'checking');
+  const scan = o.filter((x) => x.stage === 'scan');
+  const hand = o.filter((x) => x.stage === 'handover');
+  const emp = S.complaints.filter((c) => c.stage === 'employee');
+  const man = S.complaints.filter((c) => c.stage === 'manager');
+  fill('kitchen', kitchen, kitchenCard, 'Nothing to check.');
+  fill('scan', scan, scanCard, 'Nothing to scan.');
+  document.getElementById('service').innerHTML = (hand.length ? hand.map(handoverCard).join('') : empty('Nothing to hand over.')) + emp.map(employeeCard).join('');
+  const notes = S.notifications.filter((n) => !n.read).map((n) => `<div class="notice bad">🔔 ${esc(n.text)}</div>`).join('');
+  document.getElementById('manager').innerHTML = notes + (man.length ? man.map(managerCard).join('') : empty('No escalated complaints.'));
+  for (const [id, n] of [['c-kitchen', kitchen.length], ['c-scan', scan.length], ['c-service', hand.length + emp.length], ['c-manager', man.length]]) {
+    const el = document.getElementById(id); el.textContent = n || ''; el.style.display = n ? '' : 'none';
+  }
+  document.getElementById('b-prep').textContent = o.filter((x) => x.status === 'in process').map((x) => x.id).join('  ') || '–';
+  document.getElementById('b-ready').textContent = o.filter((x) => x.status === 'ready for delivery').map((x) => x.id).join('  ') || '–';
+
+  document.getElementById('orders').innerHTML = o.length ? `<table><tr><th>#</th><th>Status</th><th>Price</th><th>Created</th><th>Done</th><th></th></tr>${o.map((x) =>
+    `<tr><td>${x.id}</td><td>${pill(x.status)}</td><td>${money(x.price)}</td><td>${time(x.createdAt)}</td><td>${time(x.completedAt)}</td><td><a href="/diagram?order=${x.id}">path</a></td></tr>`).join('')}</table>` : empty('No orders yet.');
+  document.getElementById('complaints').innerHTML = S.complaints.length ? `<table><tr><th>#</th><th>Order</th><th>Customer</th><th>Subject</th><th>Responsible</th><th>Status</th><th>Compensation</th><th>Created</th><th>Done</th></tr>${S.complaints.map((c) =>
+    `<tr><td>${c.id}</td><td>${c.orderId}</td><td>${esc(c.customerName)}</td><td>${esc(c.subject)}</td><td>${esc(c.responsibleEmployee)}</td><td>${pill(c.status)}</td><td>${esc(c.compensation || '')}</td><td>${time(c.createdAt)}</td><td>${time(c.completedAt)}</td></tr>`).join('')}</table>` : empty('No complaints yet.');
+
+  const lastHit = S.complaints[0]?.decision?.rule?.number;
+  document.getElementById('hp').textContent = DMN.hitPolicy;
+  document.getElementById('dmn').innerHTML = `<table class="dmn"><tr><th>#</th>${DMN.inputs.map((i) => `<th>${esc(i)}</th>`).join('')}${DMN.outputs.map((i) => `<th>${esc(i)}</th>`).join('')}</tr>
+    ${DMN.rules.map((r) => `<tr class="${r.number === lastHit ? 'hit' : ''}"><td>${r.number}</td>${r.when.map((w) => `<td>${esc(w)}</td>`).join('')}${r.then.map((t) => `<td>${esc(t)}</td>`).join('')}</tr>`).join('')}</table>
+    <div class="muted" style="margin-top:6px">Highlighted: rule used for the latest complaint. Gateway “Who needs to handle it?”: Manager → escalate, anyone else → employee path.</div>`;
+}
+
+async function load() { S = await api('GET', '/api/state'); render(); }
+(async () => { DMN = await api('GET', '/api/dmn'); await load(); live(load); })();
+</script>
+</body>
+</html>

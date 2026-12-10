@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiosk</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  /* REQ-NF-01: vertical kiosk display with a 9:16 aspect ratio */
+  .kiosk { height: calc(100vh - 80px); aspect-ratio: 9 / 16; max-width: 100%; margin: 0 auto; background: #fff; border: 10px solid #1d2330; border-radius: 22px; display: flex; flex-direction: column; overflow: hidden; }
+  .remote .kiosk { aspect-ratio: auto; height: auto; min-height: calc(100vh - 80px); max-width: 480px; border-width: 1px; border-radius: 12px; }
+  .k-head { background: var(--brand); color: #fff; padding: 14px 16px; }
+  .k-head h1 { font-size: 20px; margin: 0; }
+  .k-body { flex: 1; overflow: auto; padding: 12px; }
+  .k-foot { border-top: 1px solid var(--line); padding: 12px; background: #fafafa; }
+  .menu { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .item { border: 1px solid var(--line); border-radius: 12px; padding: 10px; text-align: center; cursor: pointer; user-select: none; position: relative; }
+  .item:hover { border-color: var(--brand); }
+  .item .emo { font-size: 38px; }
+  .item .price { font-weight: 700; color: var(--brand); transition: background .4s; }
+  .item .price.flash { background: #ffec99; }
+  .item.soldout { opacity: .4; cursor: not-allowed; }
+  .item .qty { position: absolute; top: 6px; right: 8px; background: var(--brand); color: #fff; border-radius: 99px; padding: 0 7px; font-size: 13px; }
+  .cartline { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 14px; }
+  .cartline button { padding: 2px 9px; }
+  .total { font-size: 18px; font-weight: 700; }
+  .big { width: 100%; padding: 13px; font-size: 16px; margin-top: 8px; }
+  .ordernum { font-size: 54px; font-weight: 800; text-align: center; color: var(--brand); }
+  label { display: block; font-size: 13px; margin: 8px 0 2px; }
+  form select, form input, form textarea { width: 100%; }
+  details { margin-top: 10px; }
+</style>
+</head>
+<body>
+<main><div class="kiosk"><div class="k-head"><h1 id="title">Order here</h1><div id="subtitle" style="font-size:13px;opacity:.9">Tap a product to add it to your order</div></div><div class="k-body" id="body"></div><div class="k-foot" id="foot"></div></div></main>
+<script src="/common.js"></script>
+<script>
+const remote = location.pathname === '/remote';
+const channel = remote ? 'remote' : 'kiosk';
+if (remote) { document.body.classList.add('remote'); document.getElementById('title').textContent = 'Order online'; }
+nav(remote ? '/remote' : '/kiosk');
+
+const KEY = `omo1-${channel}`;
+let products = [];
+let qty = {};                     // productId -> qty in the cart being edited
+let cart = null;                  // cart returned by the server (after "Go to cart")
+let order = null;                 // order after payment
+let complaint = null;
+let editing = true;               // true while the customer edits the order
+let showComplaintForm = false;
+
+function save() { localStorage.setItem(KEY, JSON.stringify({ cartId: cart?.id, orderId: order?.id, complaintId: complaint?.id })); }
+
+async function load() {
+  const s = await api('GET', '/api/state');
+  const old = Object.fromEntries(products.map((p) => [p.id, p.price]));
+  products = s.products;
+  products.forEach((p) => (p.changed = old[p.id] !== undefined && old[p.id] !== p.price));
+  if (order) {
+    order = s.orders.find((o) => o.id === order.id) || null;
+    if (order?.complaintId) complaint = s.complaints.find((c) => c.id === order.complaintId) || null;
+  }
+  render();
+}
+
+const items = () => Object.entries(qty).filter(([, q]) => q > 0).map(([productId, q]) => ({ productId, qty: q }));
+const draftTotal = () => items().reduce((s, it) => s + products.find((p) => p.id === it.productId).price * it.qty, 0);
+
+function add(id, d) { qty[id] = Math.max(0, (qty[id] || 0) + d); render(); }
+
+async function goToCart() {
+  cart = cart && cart.state !== 'cancelled'
+    ? await api('PUT', `/api/carts/${cart.id}`, { items: items() })   // "Modifies the order"
+    : await api('POST', '/api/carts', { items: items(), channel });     // "Goes to the cart"
+  editing = cart.state === 'needs-modification';
+  save(); render();
+}
+
+async function pay() {
+  order = await api('POST', `/api/carts/${cart.id}/pay`);
+  cart = null; qty = {}; save(); render();
+}
+
+async function cancel() {
+  await api('POST', `/api/carts/${cart.id}/cancel`);
+  cart = null; editing = true; save(); load();
+}
+
+async function accept() { order = await api('POST', `/api/orders/${order.id}/accept`); render(); }
+
+async function complain(ev) {
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(ev.target));
+  complaint = await api('POST', `/api/orders/${order.id}/complaints`, f);
+  showComplaintForm = false; save(); load();
+}
+
+function newOrder() { order = null; complaint = null; cart = null; qty = {}; editing = true; save(); render(); }
+
+function menuHtml() {
+  return `<div class="menu">${products.map((p) => `
+    <div class="item ${p.available ? '' : 'soldout'}" ${p.available ? `onclick="add('${p.id}',1)"` : ''}>
+      ${qty[p.id] ? `<span class="qty">${qty[p.id]}</span>` : ''}
+      <div class="emo">${p.emoji}</div><div>${esc(p.name)}</div>
+      <div class="price ${p.changed ? 'flash' : ''}">${p.available ? money(p.price) : 'Sold out'}</div>
+    </div>`).join('')}</div>`;
+}
+
+function cartLinesHtml() {
+  const its = items();
+  if (!its.length) return '<div class="muted">Your order is empty.</div>';
+  return its.map((it) => { const p = products.find((x) => x.id === it.productId); return `
+    <div class="cartline"><span>${it.qty}× ${esc(p.name)}</span>
+    <span class="row"><button class="secondary" onclick="add('${p.id}',-1)">−</button><button class="secondary" onclick="add('${p.id}',1)">+</button><b>${money(p.price * it.qty)}</b></span></div>`; }).join('');
+}
+
+function render() {
+  const body = document.getElementById('body');
+  const foot = document.getElementById('foot');
+  const sub = document.getElementById('subtitle');
+
+  // 1) Building or modifying the order
+  if (!order && editing) {
+    sub.textContent = 'Tap a product to add it to your order';
+    const warn = cart?.state === 'needs-modification'
+      ? `<div class="notice bad"><b>Sorry, we cannot prepare this order.</b><br>${cart.shortages.map((s) => `${esc(s.name)}: ${s.available} left, ${s.needed} needed`).join('<br>')}<br>Please change your order.</div>` : '';
+    body.innerHTML = warn + menuHtml();
+    foot.innerHTML = `${cartLinesHtml()}<div class="row" style="justify-content:space-between;margin-top:6px"><span class="total">Total ${money(draftTotal())}</span></div>
+      <button class="brand big" ${items().length ? '' : 'disabled'} onclick="goToCart()">${cart ? 'Update order' : 'Go to cart'}</button>`;
+    return;
+  }
+  // 2) Stock reserved, payment request
+  if (!order && cart?.state === 'awaiting-payment') {
+    sub.textContent = 'Please pay for your order';
+    body.innerHTML = `<div class="notice ok">All items are available and reserved for you.</div>
+      ${cart.lines.map((l) => `<div class="cartline"><span>${l.qty}× ${esc(l.name)}</span><b>${money(l.unitPrice * l.qty)}</b></div>`).join('')}
+      <div class="total" style="margin-top:10px">Total ${money(cart.total)}</div>`;
+    foot.innerHTML = `<button class="ok big" onclick="pay()">💳 Pay ${money(cart.total)}</button>
+      <div class="row" style="margin-top:6px"><button class="secondary" style="flex:1" onclick="editing=true;render()">Modify order</button><button class="secondary" style="flex:1" onclick="cancel()">Cancel</button></div>`;
+    return;
+  }
+  // 3) Order tracking
+  if (order) {
+    sub.textContent = 'Thank you! Watch the board for your number.';
+    let action = '';
+    if (order.stage === 'customer-check' && !showComplaintForm) {
+      action = `<div class="notice info">Your order has been handed over. Please check it.</div>
+        <button class="ok big" onclick="accept()">👍 Everything is OK</button>
+        <button class="bad big" onclick="showComplaintForm=true;render()">⚠️ Something is wrong</button>`;
+    } else if (showComplaintForm) {
+      action = `<form onsubmit="complain(event)"><h3>File a complaint</h3>
+        <label>Your name</label><input name="customerName" placeholder="Name">
+        <label>Complaint type</label><select name="type"><option>Missing item</option><option>Incorrect item</option><option>Cold food</option><option>Other complaint</option></select>
+        <label>Severity</label><select name="severity"><option>Low</option><option selected>Medium</option><option>High</option></select>
+        <label>Has this happened before? (recurring)</label><select name="recurring"><option>No</option><option>Yes</option></select>
+        <label>Is it a safety issue? (e.g. foreign object, allergen)</label><select name="safety"><option>No</option><option>Yes</option></select>
+        <label>Details</label><textarea name="description" rows="2"></textarea>
+        <button class="bad big" type="submit">Submit complaint</button>
+        <button class="secondary big" type="button" onclick="showComplaintForm=false;render()">Back</button></form>`;
+    }
+    let comp = '';
+    if (complaint) {
+      const msg = {
+        created: 'Our staff are handling your complaint.',
+        escalated: 'Your complaint was passed to the manager.',
+        resolved: `Your complaint was accepted. Compensation: <b>${esc(complaint.compensation)}</b>.`,
+        rejected: 'Your complaint was reviewed by the manager and rejected. We are sorry.',
+      }[complaint.status];
+      comp = `<div class="card"><b>Complaint #${complaint.id}</b> ${pill(complaint.status)}<div style="margin-top:6px">${msg}</div></div>`;
+    }
+    const closed = order.stage === 'closed';
+    body.innerHTML = `<div class="muted" style="text-align:center">Your order number</div><div class="ordernum">${order.id}</div>
+      <div style="text-align:center;margin-bottom:10px">${pill(order.status)}</div>
+      ${order.items.map((l) => `<div class="cartline"><span>${l.qty}× ${esc(l.name)}</span><b>${money(l.unitPrice * l.qty)}</b></div>`).join('')}
+      <div class="total" style="margin:8px 0">Paid ${money(order.price)}</div>${comp}${action}
+      ${closed ? '<div class="notice ok">Enjoy your meal! 👋</div>' : ''}
+      <details><summary class="muted">Process steps so far</summary>${traceHtml(order.trace)}</details>`;
+    foot.innerHTML = closed || order.stage === 'customer-check' ? `<button class="secondary big" onclick="newOrder()">Start a new order</button>` : '<div class="muted" style="text-align:center">Your order is being prepared…</div>';
+  }
+}
+
+(async () => {
+  const s = JSON.parse(localStorage.getItem(KEY) || '{}');
+  try {
+    if (s.orderId) order = await api('GET', `/api/orders/${s.orderId}`);
+    else if (s.cartId) { cart = await api('GET', `/api/carts/${s.cartId}`); if (cart.state === 'paid' || cart.state === 'cancelled') cart = null; else { editing = cart.state !== 'awaiting-payment'; cart.lines.forEach((l) => (qty[l.productId] = l.qty)); } }
+  } catch { order = null; cart = null; }
+  await load();
+  live((e) => { if (e.type === 'reset') { newOrder(); } load(); });
+})();
+</script>
+</body>
+</html>
